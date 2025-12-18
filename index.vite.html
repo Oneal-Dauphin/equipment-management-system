@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IEMS | Integrated Equipment Management</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap');
+        
+        body { font-family: 'Plus Jakarta Sans', sans-serif; }
+        .hidden { display: none; }
+        .active-nav { background: rgba(99, 102, 241, 0.1); border-left: 4px solid #6366f1; color: white; }
+        
+        /* Smooth Transitions */
+        button, tr, aside { transition: all 0.2s ease-in-out; }
+        
+        @media (max-width: 768px) {
+            .sidebar { transform: translateX(-100%); z-index: 50; }
+            .sidebar.open { transform: translateX(0); }
+        }
+
+        /* Custom scrollbar for a cleaner look */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f1f1; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    </style>
+</head>
+<body class="bg-[#f8fafc] text-slate-900 min-h-screen">
+
+    <div id="app" class="flex flex-col md:flex-row min-h-screen">
+        </div>
+
+    <script>
+        // --- DATA PERSISTENCE & STATE ---
+        let state = {
+            isLoggedIn: localStorage.getItem('isLoggedIn') === 'true',
+            isOTPVerified: localStorage.getItem('isOTPVerified') === 'true',
+            currentPage: localStorage.getItem('currentPage') || 'dashboard',
+            assets: JSON.parse(localStorage.getItem('assets')) || [],
+            employees: JSON.parse(localStorage.getItem('employees')) || [],
+            assignments: JSON.parse(localStorage.getItem('assignments')) || [],
+            isSidebarOpen: false
+        };
+
+        function saveState() {
+            localStorage.setItem('isLoggedIn', state.isLoggedIn);
+            localStorage.setItem('isOTPVerified', state.isOTPVerified);
+            localStorage.setItem('currentPage', state.currentPage);
+            localStorage.setItem('assets', JSON.stringify(state.assets));
+            localStorage.setItem('employees', JSON.stringify(state.employees));
+            localStorage.setItem('assignments', JSON.stringify(state.assignments));
+            render();
+        }
+
+        // --- AUTH ACTIONS ---
+        function login(e) {
+            e.preventDefault();
+            state.isLoggedIn = true;
+            saveState();
+        }
+
+        function verifyOTP(e) {
+            e.preventDefault();
+            const otp = document.getElementById('otp-input').value;
+            if (otp === '123456') {
+                state.isOTPVerified = true;
+                saveState();
+            } else {
+                alert('Invalid OTP. Use 123456');
+            }
+        }
+
+        function logout() {
+            state.isLoggedIn = false;
+            state.isOTPVerified = false;
+            localStorage.clear();
+            location.reload();
+        }
+
+        // --- ASSET ACTIONS ---
+        function addAsset(e) {
+            e.preventDefault();
+            const newAsset = {
+                id: Date.now(),
+                model: document.getElementById('model').value,
+                type: document.getElementById('type').value,
+                status: document.getElementById('status').value,
+                tagNumber: document.getElementById('tagNumber').value,
+                isAssigned: false
+            };
+            state.assets.push(newAsset);
+            saveState();
+        }
+
+        function deleteAsset(id) {
+            state.assets = state.assets.filter(a => a.id !== id);
+            state.assignments = state.assignments.filter(as => as.asset.id !== id);
+            saveState();
+        }
+
+        // --- EMPLOYEE ACTIONS ---
+        function addEmployee(e) {
+            e.preventDefault();
+            const newEmp = {
+                id: Date.now(),
+                name: document.getElementById('name').value,
+                department: document.getElementById('department').value,
+                staffId: document.getElementById('staffId').value
+            };
+            state.employees.push(newEmp);
+            saveState();
+        }
+
+        function deleteEmployee(id) {
+            state.employees = state.employees.filter(e => e.id !== id);
+            state.assignments = state.assignments.filter(as => as.employee.id !== id);
+            saveState();
+        }
+
+        // --- ASSIGNMENT ACTIONS ---
+        function assignAsset(e) {
+            e.preventDefault();
+            const assetId = parseInt(document.getElementById('asset-select').value);
+            const empId = parseInt(document.getElementById('employee-select').value);
+            
+            const asset = state.assets.find(a => a.id === assetId);
+            const employee = state.employees.find(emp => emp.id === empId);
+
+            state.assignments.push({
+                id: Date.now(),
+                asset,
+                employee,
+                assignedDate: new Date().toLocaleDateString(),
+                returnDate: 'N/A'
+            });
+
+            asset.isAssigned = true;
+            saveState();
+        }
+
+        function unassign(assignmentId, assetId) {
+            state.assignments = state.assignments.filter(a => a.id !== assignmentId);
+            const asset = state.assets.find(a => a.id === assetId);
+            if(asset) asset.isAssigned = false;
+            saveState();
+        }
+
+        // --- RENDERING ENGINE ---
+        function render() {
+            const app = document.getElementById('app');
+            
+            if (!state.isLoggedIn) {
+                app.innerHTML = `
+                    <div class="min-h-screen flex items-center justify-center bg-slate-100 p-6 flex-1">
+                        <div class="w-full max-w-md p-10 bg-white rounded-3xl shadow-2xl border border-slate-200">
+                            <div class="flex flex-col items-center mb-8">
+                                <div class="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center mb-4 shadow-lg shadow-indigo-200">
+                                    <i data-lucide="shield-check" class="text-white w-8 h-8"></i>
+                                </div>
+                                <h2 class="text-3xl font-extrabold text-slate-800">IEMS Pro</h2>
+                                <p class="text-slate-500 mt-2">Log in to manage assets</p>
+                            </div>
+                            <form onsubmit="login(event)" class="space-y-5">
+                                <div class="space-y-1">
+                                    <label class="text-sm font-semibold text-slate-600">Username</label>
+                                    <input type="text" placeholder="admin" required class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+                                </div>
+                                <div class="space-y-1">
+                                    <label class="text-sm font-semibold text-slate-600">Password</label>
+                                    <input type="password" placeholder="••••••••" required class="w-full px-4 py-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+                                </div>
+                                <button class="w-full py-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-lg shadow-indigo-100 transition-all active:scale-[0.98]">
+                                    Enter Dashboard
+                                </button>
+                            </form>
+                        </div>
+                    </div>`;
+            } else if (!state.isOTPVerified) {
+                app.innerHTML = `
+                    <div class="min-h-screen flex items-center justify-center bg-indigo-50 p-6 flex-1">
+                        <div class="w-full max-w-sm p-10 bg-white rounded-3xl shadow-2xl border border-slate-100 text-center">
+                            <div class="mb-6">
+                                <div class="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto text-orange-600 mb-4">
+                                    <i data-lucide="smartphone" class="w-8 h-8"></i>
+                                </div>
+                                <h2 class="text-2xl font-bold text-slate-800">Two-Factor</h2>
+                                <p class="text-slate-500 text-sm mt-2">Enter the verification code <b>123456</b></p>
+                            </div>
+                            <form onsubmit="verifyOTP(event)" class="space-y-6">
+                                <input id="otp-input" type="text" maxlength="6" class="w-full px-4 py-4 border-2 border-slate-100 rounded-2xl text-center text-3xl font-mono tracking-widest focus:border-indigo-500 outline-none">
+                                <button class="w-full py-4 bg-slate-900 hover:bg-black text-white font-bold rounded-2xl shadow-xl transition-all">Verify & Login</button>
+                            </form>
+                        </div>
+                    </div>`;
+            } else {
+                app.innerHTML = `
+                    ${renderSidebar()}
+                    <main class="flex-1 p-6 md:p-10 overflow-y-auto max-w-7xl mx-auto w-full">
+                        ${renderHeader()}
+                        <div id="page-content" class="animate-in fade-in slide-in-from-bottom-4 duration-500">${renderPage()}</div>
+                    </main>
+                `;
+            }
+            lucide.createIcons();
+        }
+
+        function renderSidebar() {
+            const navItems = [
+                { id: 'dashboard', name: 'Overview', icon: 'layout-dashboard' },
+                { id: 'assets', name: 'Inventory', icon: 'laptop' },
+                { id: 'employees', name: 'Staff List', icon: 'users' },
+                { id: 'assignments', name: 'Deployments', icon: 'clipboard' }
+            ];
+            
+            return `
+                <aside class="sidebar fixed md:static inset-y-0 left-0 w-64 bg-slate-900 text-slate-300 flex flex-col h-screen shadow-2xl ${state.isSidebarOpen ? 'open' : ''}">
+                    <div class="p-8 mb-4">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 bg-red-500 rounded-xl flex items-center justify-center shadow-lg shadow-red-500/30">
+                                <i data-lucide="shield" class="text-white w-6 h-6"></i>
+                            </div>
+                            <span class="text-2xl font-bold text-white tracking-tight">IEMS</span>
+                        </div>
+                    </div>
+                    <nav class="flex-1 px-4 space-y-2">
+                        ${navItems.map(item => `
+                            <button onclick="state.currentPage='${item.id}'; saveState();" 
+                                class="flex items-center p-4 w-full rounded-xl hover:bg-slate-800 transition-all group ${state.currentPage === item.id ? 'active-nav' : ''}">
+                                <i data-lucide="${item.icon}" class="mr-3 w-5 h-5 group-hover:scale-110 transition-transform"></i> 
+                                <span class="font-medium">${item.name}</span>
+                            </button>
+                        `).join('')}
+                    </nav>
+                    <div class="p-4 mt-auto">
+                        <div class="bg-slate-800 rounded-2xl p-4 flex items-center gap-3">
+                            <img src="https://ui-avatars.com/api/?name=O+Neal&background=6366f1&color=fff" class="w-10 h-10 rounded-lg" />
+                            <div class="overflow-hidden">
+                                <p class="text-sm font-bold text-white truncate">O'Neal Admin</p>
+                                <p class="text-xs text-slate-400 truncate">System Manager</p>
+                            </div>
+                        </div>
+                    </div>
+                </aside>
+            `;
+        }
+
+        function renderHeader() {
+            return `
+                <header class="flex justify-between items-center bg-white/70 backdrop-blur-md p-5 rounded-3xl border border-white shadow-sm mb-10 sticky top-0 z-10">
+                    <div>
+                        <h2 class="text-2xl font-bold text-slate-800 capitalize tracking-tight">${state.currentPage}</h2>
+                        <p class="text-sm text-slate-400">Welcome back, O'Neal</p>
+                    </div>
+                    <button onclick="logout()" class="flex items-center gap-2 px-4 py-2 bg-red-50 text-red-600 rounded-xl hover:bg-red-600 hover:text-white transition-all font-semibold">
+                        <span>Sign Out</span> <i data-lucide="log-out" class="w-4 h-4"></i>
+                    </button>
+                </header>
+            `;
+        }
+
+        function renderPage() {
+            switch(state.currentPage) {
+                case 'dashboard':
+                    const assigned = state.assignments.length;
+                    return `
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                            ${renderStatCard('Total Assets', state.assets.length, 'bg-indigo-500', 'monitor')}
+                            ${renderStatCard('Assigned', assigned, 'bg-orange-500', 'user-check')}
+                            ${renderStatCard('Employees', state.employees.length, 'bg-blue-500', 'users')}
+                            ${renderStatCard('Available', state.assets.length - assigned, 'bg-emerald-500', 'box')}
+                        </div>
+                        <div class="mt-10 bg-white p-8 rounded-3xl border border-slate-100 shadow-sm overflow-hidden relative">
+                             <div class="relative z-10">
+                                <h3 class="text-xl font-bold mb-2">Welcome to your Control Center</h3>
+                                <p class="text-slate-500 max-w-md">You currently have ${state.assets.length} items in your inventory. Manage your company hardware efficiently from one single place.</p>
+                             </div>
+                             <i data-lucide="cpu" class="absolute -right-10 -bottom-10 w-64 h-64 text-slate-50 opacity-[0.05]"></i>
+                        </div>
+                    `;
+                case 'assets':
+                    return `
+                        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                            <div class="lg:col-span-1 bg-white p-8 rounded-3xl border border-slate-100 shadow-sm h-fit">
+                                <h3 class="font-bold text-lg mb-6 flex items-center gap-2">
+                                    <i data-lucide="plus-circle" class="text-indigo-600"></i> New Asset
+                                </h3>
+                                <form onsubmit="addAsset(event)" class="space-y-4">
+                                    <input id="model" placeholder="Device Model (e.g. MacBook Pro)" required class="w-full p-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+                                    <div class="grid grid-cols-2 gap-4">
+                                        <select id="type" class="p-3 border border-slate-200 rounded-xl bg-slate-50 outline-none"><option>Laptop</option><option>Monitor</option><option>Keyboard</option></select>
+                                        <select id="status" class="p-3 border border-slate-200 rounded-xl bg-slate-50 outline-none"><option>Active</option><option>Repair</option><option>Retired</option></select>
+                                    </div>
+                                    <input id="tagNumber" placeholder="Asset Tag Number" required class="w-full p-3 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500 outline-none">
+                                    <button class="w-full bg-indigo-600 text-white py-3 rounded-xl font-bold shadow-lg shadow-indigo-100 hover:scale-[1.02]">Register Asset</button>
+                                </form>
+                            </div>
+                            <div class="lg:col-span-2 bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
+                                <table class="w-full text-left">
+                                    <thead><tr class="bg-slate-50 text-slate-500 text-xs uppercase tracking-widest font-bold"><th class="px-6 py-4 text-center">Tag</th><th class="px-6 py-4">Device Model</th><th class="px-6 py-4 text-right">Actions</th></tr></thead>
+                                    <tbody class="divide-y divide-slate-100">
+                                        ${state.assets.length === 0 ? '<tr><td colspan="3" class="p-10 text-center text-slate-400">No assets found</td></tr>' : 
+                                        state.assets.map(a => `
+                                            <tr class="hover:bg-slate-50">
+                                                <td class="px-6 py-4 text-center"><span class="bg-indigo-50 text-indigo-600 px-2 py-1 rounded-md font-mono text-sm">${a.tagNumber}</span></td>
+                                                <td class="px-6 py-4 font-semibold text-slate-700">${a.model}</td>
+                                                <td class="px-6 py-4 text-right"><button onclick="deleteAsset(${a.id})" class="p-2 text-red-400 hover:text-red-600 hover:bg-red-50 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button></td>
+                                            </tr>
+                                        `).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    `;
+                case 'employees':
+                    return `
+                        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                            <div class="lg:col-span-1 bg-white p-8 rounded-3xl border border-slate-100 shadow-sm h-fit">
+                                <h3 class="font-bold text-lg mb-6 flex items-center gap-2">
+                                    <i data-lucide="user-plus" class="text-blue-600"></i> New Employee
+                                </h3>
+                                <form onsubmit="addEmployee(event)" class="space-y-4">
+                                    <input id="name" placeholder="Full Name" required class="w-full p-3 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500">
+                                    <input id="department" placeholder="Department" required class="w-full p-3 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500">
+                                    <input id="staffId" placeholder="Staff Identification ID" required class="w-full p-3 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500">
+                                    <button class="w-full bg-blue-600 text-white py-3 rounded-xl font-bold shadow-lg shadow-blue-100">Add to System</button>
+                                </form>
+                            </div>
+                            <div class="lg:col-span-2 bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
+                                <table class="w-full text-left">
+                                    <thead><tr class="bg-slate-50 text-slate-500 text-xs uppercase tracking-widest font-bold"><th class="px-6 py-4">Name</th><th class="px-6 py-4">ID</th><th class="px-6 py-4 text-right">Actions</th></tr></thead>
+                                    <tbody class="divide-y divide-slate-100">
+                                        ${state.employees.length === 0 ? '<tr><td colspan="3" class="p-10 text-center text-slate-400">No staff registered</td></tr>' : 
+                                        state.employees.map(e => `
+                                            <tr class="hover:bg-slate-50">
+                                                <td class="px-6 py-4 font-bold text-slate-700">${e.name} <p class="text-[10px] text-slate-400 font-normal uppercase">${e.department}</p></td>
+                                                <td class="px-6 py-4 text-slate-500 font-mono">${e.staffId}</td>
+                                                <td class="px-6 py-4 text-right"><button onclick="deleteEmployee(${e.id})" class="text-red-400 hover:text-red-600"><i data-lucide="user-minus" class="w-5 h-5"></i></button></td>
+                                            </tr>
+                                        `).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    `;
+                case 'assignments':
+                    const available = state.assets.filter(a => !a.isAssigned);
+                    return `
+                        <div class="grid grid-cols-1 gap-8">
+                            <div class="bg-white p-8 rounded-3xl border border-slate-100 shadow-sm">
+                                <h3 class="font-bold text-lg mb-6">Assign New Equipment</h3>
+                                <form onsubmit="assignAsset(event)" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                    <div class="space-y-1">
+                                        <label class="text-xs font-bold text-slate-400">SELECT ASSET</label>
+                                        <select id="asset-select" class="w-full p-3 border border-slate-200 rounded-xl bg-slate-50">
+                                            ${available.length === 0 ? '<option disabled>No assets available</option>' : available.map(a => `<option value="${a.id}">${a.tagNumber} - ${a.model}</option>`)}
+                                        </select>
+                                    </div>
+                                    <div class="space-y-1">
+                                        <label class="text-xs font-bold text-slate-400">SELECT EMPLOYEE</label>
+                                        <select id="employee-select" class="w-full p-3 border border-slate-200 rounded-xl bg-slate-50">
+                                            ${state.employees.map(e => `<option value="${e.id}">${e.name}</option>`)}
+                                        </select>
+                                    </div>
+                                    <div class="flex items-end">
+                                        <button class="w-full bg-emerald-600 text-white py-3 rounded-xl font-bold shadow-lg shadow-emerald-100">Complete Assignment</button>
+                                    </div>
+                                </form>
+                            </div>
+                            <div class="bg-white rounded-3xl border border-slate-100 shadow-sm overflow-hidden">
+                                <table class="w-full text-left">
+                                    <thead><tr class="bg-slate-50 text-slate-500 text-xs uppercase tracking-widest font-bold"><th class="px-6 py-4">Asset</th><th class="px-6 py-4">Staff Member</th><th class="px-6 py-4 text-right">Actions</th></tr></thead>
+                                    <tbody class="divide-y divide-slate-100">
+                                        ${state.assignments.map(as => `
+                                            <tr class="hover:bg-slate-50">
+                                                <td class="px-6 py-4">
+                                                    <div class="flex items-center gap-3">
+                                                        <div class="p-2 bg-slate-100 rounded-lg"><i data-lucide="laptop" class="w-4 h-4"></i></div>
+                                                        <span class="font-bold">${as.asset.model}</span>
+                                                    </div>
+                                                </td>
+                                                <td class="px-6 py-4 font-medium text-slate-600">${as.employee.name}</td>
+                                                <td class="px-6 py-4 text-right">
+                                                    <button onclick="unassign(${as.id}, ${as.asset.id})" class="px-4 py-2 bg-orange-50 text-orange-600 rounded-xl text-xs font-bold hover:bg-orange-600 hover:text-white">Collect Item</button>
+                                                </td>
+                                            </tr>
+                                        `).join('')}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    `;
+                default:
+                    return '<h1>Page not found</h1>';
+            }
+        }
+
+        function renderStatCard(label, val, color, icon) {
+            return `
+                <div class="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm flex items-center gap-5 hover:border-indigo-200 cursor-default">
+                    <div class="${color} p-4 rounded-2xl text-white shadow-lg">
+                        <i data-lucide="${icon}" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <p class="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">${label}</p>
+                        <p class="text-3xl font-extrabold text-slate-800">${val}</p>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Initial Render
+        render();
+    </script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+@import "tailwindcss";
+
+@source "../index.html";
+@source "./**/*.{js,jsx,ts,tsx}";
+
+/* Custom small CSS that matches the static UI behavior */
+/* Mobile sidebar slide-in/out behavior */
+.sidebar { transform: translateX(-100%); }
+.sidebar.open { transform: translateX(0); }
+@media (min-width: 768px) { /* md */
+  .sidebar { transform: none; }
+}
